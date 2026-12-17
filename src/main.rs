@@ -42,6 +42,7 @@ mod scene;
 mod sim;
 mod sys;
 mod util;
+mod web_server;
 
 use app::{Core, Options};
 use hud::Labels;
@@ -99,7 +100,7 @@ Tuşlar: L etiketler, H panel, T gün/gece, D demo, W duvar kâğıdı, F11 tam 
 #[cfg(windows)]
 const USAGE_EN: &str = "PC Aquarium — your computer's fish tank
 
-Usage: pc-aquarium [options]
+Usage: pc-aquarium [options]\n\n  --serve           Serve live aquarium frames over HTTP (headless)\n  --bind IP         HTTP bind address (default 127.0.0.1)\n  --port PORT       HTTP port (default 5555; tries higher free ports)\n
 
   --wallpaper        Run as a live wallpaper behind the desktop icons
   --fullscreen       Open fullscreen
@@ -145,7 +146,7 @@ Tuşlar: L etiketler, H panel, T gün/gece, D demo, W duvar kâğıdı, F / F11 
 #[cfg(target_os = "macos")]
 const USAGE_EN: &str = "PC Aquarium — your computer's fish tank
 
-Usage: pc-aquarium [options]
+Usage: pc-aquarium [options]\n\n  --serve           Serve live aquarium frames over HTTP (headless)\n  --bind IP         HTTP bind address (default 127.0.0.1)\n  --port PORT       HTTP port (default 5555; tries higher free ports)\n
 
   --wallpaper        Run as a live wallpaper behind the desktop icons
   --fullscreen       Open fullscreen
@@ -191,7 +192,7 @@ Tuşlar: L etiketler, H panel, T gün/gece, D demo, W duvar kâğıdı, F / F11 
 #[cfg(target_os = "linux")]
 const USAGE_EN: &str = "PC Aquarium — your computer's fish tank
 
-Usage: pc-aquarium [options]
+Usage: pc-aquarium [options]\n\n  --serve           Serve live aquarium frames over HTTP (headless)\n  --bind IP         HTTP bind address (default 127.0.0.1)\n  --port PORT       HTTP port (default 5555; tries higher free ports)\n
 
   --wallpaper        Run as a live wallpaper on the desktop, behind your windows
   --fullscreen       Open fullscreen
@@ -270,6 +271,10 @@ struct Cli {
     trace: Option<String>,
     /// Tanılama: kare sınırını yenilemeye kilitleme, yalnızca zamanlayıcı kullan (karşılaştırma için).
     timer_pacing: bool,
+    /// Run the headless live HTTP viewer instead of the desktop application.
+    serve: bool,
+    bind: std::net::IpAddr,
+    port: u16,
 }
 
 fn parse_args() -> Result<Option<Cli>, String> {
@@ -315,6 +320,9 @@ fn parse_args() -> Result<Option<Cli>, String> {
         grow: Vec::new(),
         trace: None,
         timer_pacing: false,
+        serve: false,
+        bind: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+        port: 5555,
     };
     let mut i = 0;
     while i < args.len() {
@@ -332,6 +340,15 @@ fn parse_args() -> Result<Option<Cli>, String> {
             "--fullscreen" | "-f" => cli.mode = Mode::Fullscreen,
             "--window" => cli.mode = Mode::Window,
             "--demo" => cli.opts.demo = true,
+            "--serve" => cli.serve = true,
+            "--bind" => {
+                let v = value("--bind")?;
+                cli.bind = v.parse::<std::net::IpAddr>().map_err(|_| format!("invalid --bind address: {v}"))?;
+            }
+            "--port" => {
+                let v = value("--port")?;
+                cli.port = v.parse::<u16>().ok().filter(|p| *p > 0).ok_or_else(|| format!("invalid --port: {v}"))?;
+            },
             "--no-panel" => cli.opts.panel = false,
             "--no-help" => cli.opts.help = false,
             "--labels" => {
@@ -2556,6 +2573,20 @@ fn main() {
             std::process::exit(2);
         }
     };
+    if cli.serve {
+        let config = web_server::Config {
+            bind: cli.bind,
+            port: cli.port,
+            size: cli.size,
+            fps: cli.fps.unwrap_or(10),
+            warm: cli.warm,
+        };
+        if let Err(error) = web_server::serve(config, cli.opts.clone()) {
+            eprintln!("web server: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let offscreen = if let Some(out) = &cli.gallery {
         Some(run_gallery(&cli, out))
     } else if let Some(scene) = &cli.reel {

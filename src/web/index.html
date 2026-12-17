@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>PC Aquarium · Live</title>
+<style>
+:root { font-family: system-ui, sans-serif; color:#e6f6fc; background:#031320 }
+html, body { margin:0; width:100%; height:100%; overflow:hidden }
+main { display:grid; place-items:center; width:100%; height:100% }
+#tank { width:100%; height:100%; object-fit:contain; display:block }
+#status { position:fixed; bottom:12px; left:12px; padding:6px 10px;
+  font-size:12px; background:#001726de; border:1px solid #1e5870;
+  border-radius:8px; opacity:.9 }
+</style>
+</head>
+<body>
+<main><img id="tank" src="/events" alt="Live rendering of the host computer as an aquarium"></main>
+<div id="status" role="status">Connecting to aquarium…</div>
+<script>
+const image = document.querySelector('#tank');
+const status = document.querySelector('#status');
+image.addEventListener('load', () => { status.textContent = 'Live · PC Aquarium'; });
+image.addEventListener('error', () => {
+  status.textContent = 'Disconnected · reconnecting…';
+  setTimeout(() => { image.src = '/events?reconnect=' + Date.now(); }, 2000);
+});
+</script>
+</body>
+</html>
